@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import type { GameEntry } from '../games/types'
 import { GameCard } from './GameCard'
 
@@ -8,35 +8,36 @@ interface WaterfallProps {
 }
 
 /**
- * App Store 风格自适应瀑布流（2-5列）。
+ * App Store 风格自适应瀑布流。
  * 相邻列自动滚动方向相反（奇数列向上，偶数列向下）。
  */
 export function Waterfall({ games, onCardClick }: WaterfallProps) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const [columns, setColumns] = useState(3)
+  const [responsiveCols, setResponsiveCols] = useState(3)
 
   // 响应式列数
   useEffect(() => {
     function updateCols() {
       const w = window.innerWidth
-      if (w < 600) setColumns(2)
-      else if (w < 900) setColumns(3)
-      else if (w < 1200) setColumns(4)
-      else setColumns(5)
+      if (w < 600) setResponsiveCols(2)
+      else if (w < 900) setResponsiveCols(3)
+      else if (w < 1200) setResponsiveCols(4)
+      else setResponsiveCols(5)
     }
     updateCols()
     window.addEventListener('resize', updateCols)
     return () => window.removeEventListener('resize', updateCols)
   }, [])
 
-  // 将游戏分配到各列（交错分配）
-  const columnData: GameEntry[][] = Array.from({ length: columns }, () => [])
-  games.forEach((game, i) => {
-    columnData[i % columns].push(game)
-  })
+  // 每列都铺全部游戏，只是起点不同：游戏数少于列数时，
+  // 交错分配会让同一张卡在一列里重复出现，看着像渲染出错
+  const columnData: GameEntry[][] = Array.from({ length: responsiveCols }, (_, colIdx) =>
+    games.length === 0
+      ? []
+      : games.map((_, i) => games[(i + colIdx) % games.length])
+  )
 
   return (
-    <div className="waterfall" ref={containerRef}>
+    <div className="waterfall">
       {columnData.map((col, colIdx) => (
         <WaterfallColumn
           key={colIdx}
@@ -48,6 +49,8 @@ export function Waterfall({ games, onCardClick }: WaterfallProps) {
     </div>
   )
 }
+
+const SPEED = 0.3 // px per frame
 
 function WaterfallColumn({
   games,
@@ -61,36 +64,61 @@ function WaterfallColumn({
   const colRef = useRef<HTMLDivElement>(null)
   const animRef = useRef<number>(0)
   const [paused, setPaused] = useState(false)
+  const [copies, setCopies] = useState(2)
+  const [blockHeight, setBlockHeight] = useState(0)
+
+  /**
+   * 先按两份渲染，量出一份内容的高度，据此决定要铺几份。
+   * 一份内容比可视区矮时，滚动会把整列拽出视野，所以至少要铺到
+   * 可视区高度 + 一整份，回绕的瞬间才不会露出空白。
+   */
+  useLayoutEffect(() => {
+    const el = colRef.current
+    if (!el || games.length === 0) return
+    const first = el.children[0] as HTMLElement | undefined
+    const nextBlock = el.children[games.length] as HTMLElement | undefined
+    if (!first || !nextBlock) return
+
+    const one = nextBlock.offsetTop - first.offsetTop
+    if (one <= 0) return
+
+    const viewport = el.parentElement?.clientHeight ?? 0
+    setBlockHeight(one)
+    setCopies(Math.max(2, Math.ceil(viewport / one) + 1))
+  }, [games])
 
   useEffect(() => {
     const el = colRef.current
-    if (!el || games.length <= 1) return
+    if (!el || blockHeight <= 0) return
 
-    const speed = 0.3 // px per frame
-    let pos = direction === 'down' ? -(el.scrollHeight / 2) : 0
+    let pos = direction === 'down' ? -blockHeight : 0
 
     function tick() {
-      if (!el || paused) {
-        animRef.current = requestAnimationFrame(tick)
-        return
+      if (!el) return
+      if (!paused) {
+        if (direction === 'up') {
+          pos -= SPEED
+          if (pos <= -blockHeight) pos += blockHeight
+        } else {
+          pos += SPEED
+          if (pos >= 0) pos -= blockHeight
+        }
+        el.style.transform = `translateY(${pos}px)`
       }
-      if (direction === 'up') {
-        pos -= speed
-        if (Math.abs(pos) >= el.scrollHeight / 2) pos = 0
-      } else {
-        pos += speed
-        if (pos >= 0) pos = -(el.scrollHeight / 2)
-      }
-      el.style.transform = `translateY(${pos}px)`
       animRef.current = requestAnimationFrame(tick)
     }
 
+    el.style.transform = `translateY(${pos}px)`
     animRef.current = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(animRef.current)
-  }, [games, direction, paused])
+  }, [blockHeight, direction, paused])
 
-  // 双倍内容实现无缝循环
-  const doubled = [...games, ...games]
+  const items: { game: GameEntry; key: string }[] = []
+  for (let copy = 0; copy < copies; copy++) {
+    for (const game of games) {
+      items.push({ game, key: `${game.meta.id}-${copy}` })
+    }
+  }
 
   return (
     <div
@@ -99,8 +127,8 @@ function WaterfallColumn({
       onMouseLeave={() => setPaused(false)}
     >
       <div className="waterfall-column-inner" ref={colRef}>
-        {doubled.map((game, i) => (
-          <GameCard key={`${game.meta.id}-${i}`} game={game} onClick={() => onCardClick(game)} />
+        {items.map(({ game, key }) => (
+          <GameCard key={key} game={game} onClick={() => onCardClick(game)} />
         ))}
       </div>
     </div>

@@ -19,7 +19,7 @@ Built with React 19 + Vite + TypeScript. Everything is client-side, no backend.
 - `src/games/registry.ts` discovers modules with two `import.meta.glob` calls
 - `src/modules/*/meta.ts` is loaded eagerly — cards need title, description and accent color immediately
 - `src/modules/*/index.tsx` stays lazy — each game is its own chunk, downloaded on click
-- `src/components/Waterfall.tsx` lays cards into 2–5 responsive columns, alternating scroll direction, seamless loop
+- `src/components/Waterfall.tsx` lays cards into 2–5 responsive columns, alternating scroll direction. Every column carries the full game list at a different offset, and the column measures itself to decide how many copies it needs, so a short list never leaves a gap mid-scroll
 - Adding or editing a module triggers an HMR rebuild of the registry via a small event bus, so the wall updates without a refresh
 
 ## Getting started
