@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "description": "A pluggable mini-game plaza: drop a folder in src/modules and it shows up on the wall",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "dev": "vite",

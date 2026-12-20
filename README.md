@@ -48,4 +48,4 @@ docs/             contribution guide
 
 ## License
 
-MIT
+MITNC-1.0. See [LICENSE](LICENSE).
